@@ -1,0 +1,56 @@
+# Once CI passes on a PR, ask Pullfrog to review it and approve it if it finds no problems.
+# PRs from forks or touching .github/ get a comment-only review and keep needing a human approval.
+name: Pullfrog review
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.pull_requests[0] != null
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Decide whether this PR is eligible
+        id: gate
+        run: |
+          pr=$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json isDraft,headRefOid,isCrossRepository)
+          if [ "$(jq -r .isDraft <<<"$pr")" = true ] \
+            || [ "$(jq -r .headRefOid <<<"$pr")" != "$HEAD_SHA" ]; then
+            echo "eligible=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "eligible=true" >> "$GITHUB_OUTPUT"
+          # Fork PRs and workflow changes always need a human approval; the review still runs. The
+          # paginated files API, not `gh pr view --json files` (first 100 files only); if listing
+          # fails, treat the PR as needing a human.
+          if [ "$(jq -r .isCrossRepository <<<"$pr")" != false ] \
+            || ! files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename') \
+            || grep -E '^\.github/' <<<"$files"; then
+            echo "verdict=This PR needs a human approval, so submit a comment review listing any problems, or saying you found none, and never approve." >> "$GITHUB_OUTPUT"
+          else
+            echo "verdict=If you find no problems, submit an approving review; otherwise submit a comment review listing them and do not approve." >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Dispatch Pullfrog
+        if: steps.gate.outputs.eligible == 'true'
+        env:
+          VERDICT: ${{ steps.gate.outputs.verdict }}
+        run: |
+          gh workflow run pullfrog.yml --repo "$GITHUB_REPOSITORY" \
+            -f name="Review PR #$PR" \
+            -f prompt="Review pull request #$PR in $GITHUB_REPOSITORY at commit $HEAD_SHA (CI has passed). Review exactly that commit (git diff against the merge base, or gh pr diff $PR only while the PR head is still $HEAD_SHA) and check it for correctness, security and convention problems (see README.md and docs/). $VERDICT Before submitting an approving review, check gh pr view $PR --json headRefOid; if it is no longer $HEAD_SHA, submit a comment review instead and do not approve."

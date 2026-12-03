@@ -13,6 +13,11 @@ workflows:
         - 'swatinem/rust-cache@v2.9.3'
     '.github/workflows/cla.yml': []
     '.github/workflows/docker.yml': []
+    '.github/workflows/pullfrog-review.yml': []
+    '.github/workflows/pullfrog.yml':
+        - 'actions/checkout@v5.1.0'
+        - 'pullfrog/pullfrog@v0.1.130'
+        - 'restatedev/restate@main'
     '.github/workflows/release.yml':
         - 'actions/checkout@v3.7.0'
         - 'actions/checkout@v4.4.0'
@@ -56,6 +61,11 @@ dependencies:
         commit: 'sha1-698a1d4d0ff1794152a93c03ee8ca5e03a310d4e'
         owner_id: 168084
         repo_id: 271813698
+    'pullfrog/pullfrog@v0.1.130':
+        ref: 'v0.1.130'
+        commit: 'sha1-44b58efe7fe431053c58aafa05e51e190f969685'
+        owner_id: 223181266
+        repo_id: 1032749534
     'restatedev/restate@main':
         ref: 'main'
         commit: 'sha1-f4f58b27cf6ba7b3c40e8c0580b001fe7def8dfc'

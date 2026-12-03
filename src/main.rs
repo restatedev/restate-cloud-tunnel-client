@@ -976,6 +976,16 @@ mod tests {
     use super::*;
     use http::uri::PathAndQuery;
 
+    /// A rustls client sends a key share only for its first group, so this decides whether tunnel
+    /// connections use post-quantum key exchange.
+    #[test]
+    fn tls_client_offers_hybrid_ml_kem_first() {
+        assert_eq!(
+            TLS_CLIENT_CONFIG.crypto_provider().kx_groups[0].name(),
+            rustls::NamedGroup::X25519MLKEM768
+        );
+    }
+
     #[test]
     fn test_parse_tunnel_destination_valid_http() {
         let path_and_query =
